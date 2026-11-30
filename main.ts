@@ -27,39 +27,57 @@ function fail(message: string): never {
   process.exit(1);
 }
 
-// Count Unicode code points, not UTF-16 code units: the 120-character gate
-// is in characters, and an astral-plane character counts as one, not two.
-const codePoints = [...ENTRY].length;
-
-// Gate: the entry must be 1-120 characters, not only white space.
-if (codePoints === 0 || codePoints > 120) {
-  fail(`entry must be 1-120 characters, got ${codePoints}`);
-}
-
-if (ENTRY.trim().length === 0) {
-  fail("entry must not be only white space");
-}
-
-// The task is ONE line: the length gate alone would let a stray newline
-// through, so enforce it explicitly, along with no control characters.
-if (ENTRY.split("\n").length !== 1) {
-  fail(`entry must be exactly one line, got ${ENTRY.split("\n").length}`);
-}
-
-if (/[\r\x00-\x1F\x7F]/.test(ENTRY)) {
-  fail("entry must not contain control characters");
-}
-
-// Freshness guard: the judge's brief names the worn-out excuses (cat, dog,
-// grandmother, fever, alarm clock) — reject the entry outright if any of
-// them sneaks back in during a later edit, instead of shipping a stale joke.
+// Validate the entry before anything is written: every gate the bounty
+// sets lives in one place, so a later edit cannot silently drop one.
+// The checks run in the order a reader would sanity-check the line:
+// shape first (length, one line, no control characters), then content
+// (not blank, no leading or trailing space, none of the worn-out tropes).
 const BANNED_TROPES = ["cat", "dog", "grandma", "grandmother", "fever", "alarm"];
-const foundTrope = BANNED_TROPES.find((word) =>
-  new RegExp(`\\b${word}\\b`, "i").test(ENTRY),
-);
-if (foundTrope) {
-  fail(`entry uses the worn-out trope "${foundTrope}"`);
+
+function validateEntry(entry: string): void {
+  // Count Unicode code points, not UTF-16 code units: the 120-character
+  // gate is in characters, and an astral-plane character counts as one.
+  const codePoints = [...entry].length;
+
+  // Length gate: 1-120 characters, and not only white space.
+  if (codePoints < 1 || codePoints > 120) {
+    fail(`entry must be 1-120 characters, got ${codePoints}`);
+  }
+
+  if (entry.trim().length === 0) {
+    fail("entry must not be only white space");
+  }
+
+  // A stray space at either end would survive the length gate and land
+  // in the graded line, so reject it instead of trimming it away.
+  if (entry !== entry.trim()) {
+    fail("entry must not start or end with white space");
+  }
+
+  // The task is ONE line: the length gate alone would let a stray
+  // newline through, so enforce it explicitly, along with no control
+  // characters.
+  if (entry.split("\n").length !== 1) {
+    fail(`entry must be exactly one line, got ${entry.split("\n").length}`);
+  }
+
+  if (/[\r\x00-\x1F\x7F]/.test(entry)) {
+    fail("entry must not contain control characters");
+  }
+
+  // Freshness guard: the judge's brief names the worn-out excuses (cat,
+  // dog, grandmother, fever, alarm clock) — reject the entry outright if
+  // any of them sneaks back in during a later edit, instead of shipping
+  // a stale joke.
+  const foundTrope = BANNED_TROPES.find((word) =>
+    new RegExp(`\\b${word}\\b`, "i").test(entry),
+  );
+  if (foundTrope) {
+    fail(`entry uses the worn-out trope "${foundTrope}"`);
+  }
 }
+
+validateEntry(ENTRY);
 
 mkdirSync(OUTPUT_DIR, { recursive: true });
 writeFileSync(`${OUTPUT_DIR}/entry.txt`, ENTRY, "utf8");
